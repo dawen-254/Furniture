@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import type { Furniture, CartItem } from "@/types";
 import { useFurnitureStore } from "@/hooks/useFurnitureStore";
 import { useCart } from "@/hooks/useCart";
@@ -25,6 +25,46 @@ export function CustomerView({ store, cart }: CustomerViewProps) {
 
   const featuredProducts = useMemo(() => store.getFeaturedFurniture(), [store]);
 
+  const activeModalRef = useRef<string | null>(null);
+
+  const openModal = useCallback((modalName: string) => {
+    if (activeModalRef.current) return;
+    activeModalRef.current = modalName;
+    window.history.pushState({ modal: modalName }, "");
+  }, []);
+
+  const closeModal = useCallback((setter: (open: boolean) => void) => {
+    activeModalRef.current = null;
+    setter(false);
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      if (activeModalRef.current) {
+        const modal = activeModalRef.current;
+        activeModalRef.current = null;
+        if (modal === "product") setIsProductModalOpen(false);
+        if (modal === "cart") setIsCartOpen(false);
+        if (modal === "order") setIsOrderModalOpen(false);
+      }
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (isProductModalOpen) openModal("product");
+  }, [isProductModalOpen, openModal]);
+
+  useEffect(() => {
+    if (isCartOpen) openModal("cart");
+  }, [isCartOpen, openModal]);
+
+  useEffect(() => {
+    if (isOrderModalOpen) openModal("order");
+  }, [isOrderModalOpen, openModal]);
+
   const handleProductClick = (product: Furniture) => {
     setSelectedProduct(product);
     setIsProductModalOpen(true);
@@ -38,8 +78,10 @@ export function CustomerView({ store, cart }: CustomerViewProps) {
   };
 
   const handleCheckout = () => {
-    setIsCartOpen(false);
-    setIsOrderModalOpen(true);
+    closeModal(setIsCartOpen);
+    setTimeout(() => {
+      setIsOrderModalOpen(true);
+    }, 100);
   };
 
   const handleOrderSubmit = (orderData: {
@@ -67,7 +109,7 @@ export function CustomerView({ store, cart }: CustomerViewProps) {
     window.open(whatsappUrl, "_blank");
 
     cart.clearCart();
-    setIsOrderModalOpen(false);
+    closeModal(setIsOrderModalOpen);
     toast.success("Order placed successfully!", {
       description: "Redirecting to WhatsApp...",
     });
@@ -94,14 +136,14 @@ export function CustomerView({ store, cart }: CustomerViewProps) {
       <ProductModal
         product={selectedProduct}
         isOpen={isProductModalOpen}
-        onClose={() => setIsProductModalOpen(false)}
+        onClose={() => closeModal(setIsProductModalOpen)}
         onAddToCart={handleAddToCart}
         isInCart={selectedProduct ? cart.isInCart(selectedProduct.id) : false}
       />
 
       <CartDrawer
         isOpen={isCartOpen}
-        onClose={() => setIsCartOpen(false)}
+        onClose={() => closeModal(setIsCartOpen)}
         cartItems={cart.cartItems}
         onUpdateQuantity={cart.updateQuantity}
         onRemove={cart.removeFromCart}
@@ -110,7 +152,7 @@ export function CustomerView({ store, cart }: CustomerViewProps) {
 
       <OrderModal
         isOpen={isOrderModalOpen}
-        onClose={() => setIsOrderModalOpen(false)}
+        onClose={() => closeModal(setIsOrderModalOpen)}
         cartItems={cart.cartItems}
         totalAmount={cart.getCartTotal()}
         onSubmit={handleOrderSubmit}
